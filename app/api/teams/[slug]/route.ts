@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { currentSeasonBudgetDate, remainingBudget } from '@/lib/budget';
 import { loadCustomScoreStats } from '@/lib/custom-score-stats';
 import { leaguePosition } from '@/lib/tff-position';
+import { monthlyPeriods } from '@/lib/score-periods';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -10,7 +11,7 @@ const slugify = (value:string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-'
 const positionOrder:Record<string, number> = { GK:1, DEF:2, MID:3, FWD:4 };
 type Period = { key:string; label:string; start:string; end:string };
 const weeks:Period[] = Array.from({ length:42 }, (_, index) => { const start = new Date(Date.parse('2026-08-18T00:01:00.000Z') + index * 7 * 86400000); const end = new Date(start.getTime() + 7 * 86400000); return { key:String(index + 1), label:`Week ${index + 1} · ${start.toLocaleDateString('en-GB', { day:'numeric', month:'short', timeZone:'Europe/London' })} – ${new Date(end.getTime() - 1).toLocaleDateString('en-GB', { day:'numeric', month:'short', timeZone:'Europe/London' })}`, start:start.toISOString(), end:end.toISOString() }; });
-const months:Period[] = ['Aug','Sept','Oct','Nov','Dec','Jan','Feb','Mar','Apr','May'].map((label, index) => { const year = index < 5 ? 2026 : 2027; const month = index < 5 ? index + 7 : index - 5; const start = new Date(Date.UTC(year, month, 1)); const end = new Date(Date.UTC(year, month + 1, 1)); return { key:`${year}-${String(month + 1).padStart(2, '0')}`, label:`${label} ${year}`, start:start.toISOString(), end:end.toISOString() }; });
+const months:Period[] = monthlyPeriods(true);
 const currentPeriod = (periods:Period[]) => {
   const now = Date.now();
   return periods.find(period => now >= Date.parse(period.start) && now < Date.parse(period.end))

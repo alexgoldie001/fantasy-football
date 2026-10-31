@@ -1,16 +1,11 @@
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { loadCustomScoreStats, type CustomScoreStat } from '@/lib/custom-score-stats';
+import { monthlyScorePeriods } from '@/lib/score-periods';
 
 type Period = 'season' | 'week' | 'month';
 type PeriodOption = { key:string; label:string; start:string; end:string };
 
-const monthNames = ['August','September','October','November','December','January','February','March','April','May'];
-const months:PeriodOption[] = monthNames.map((name, index) => {
-  const year = index < 5 ? 2026 : 2027;
-  const month = index < 5 ? index + 7 : index - 5;
-  const start = new Date(Date.UTC(year, month, 1));
-  return { key:`${year}-${String(month + 1).padStart(2, '0')}`, label:`${name} ${year}`, start:start.toISOString(), end:new Date(Date.UTC(year, month + 1, 1)).toISOString() };
-});
+const months:PeriodOption[] = monthlyScorePeriods;
 const weeks:PeriodOption[] = Array.from({ length:42 }, (_, index) => {
   const start = new Date(Date.parse('2026-08-18T00:01:00.000Z') + index * 7 * 24 * 60 * 60 * 1000);
   const end = new Date(start.getTime() + 7 * 24 * 60 * 60 * 1000);

@@ -1,11 +1,12 @@
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { loadCustomScoreStats, type CustomScoreStat } from '@/lib/custom-score-stats';
+import { monthlyScorePeriods } from '@/lib/score-periods';
 
 type Period = { label:string; start:string; end:string };
 type RecordRow = { id:string; category:string; subject:string; value:string; detail:string; playerId?:number };
 
 const weeks:Period[] = Array.from({ length:42 }, (_, index) => { const start = new Date(Date.parse('2026-08-18T00:01:00.000Z') + index * 604800000); return { label:`Week ${index + 1}`, start:start.toISOString(), end:new Date(start.getTime() + 604800000).toISOString() }; });
-const months:Period[] = ['August','September','October','November','December','January','February','March','April','May'].map((name, index) => { const year = index < 5 ? 2026 : 2027, month = index < 5 ? index + 7 : index - 5; return { label:`${name} ${year}`, start:new Date(Date.UTC(year, month, 1)).toISOString(), end:new Date(Date.UTC(year, month + 1, 1)).toISOString() }; });
+const months:Period[] = monthlyScorePeriods;
 
 function topEntry(values:Map<string, number>, names:Map<string, string>) { const winner = [...values.entries()].sort((a, b) => b[1] - a[1] || (names.get(a[0]) || '').localeCompare(names.get(b[0]) || ''))[0]; return winner ? { name:names.get(winner[0]) || '—', value:winner[1], key:winner[0] } : { name:'—', value:0, key:'' }; }
 
