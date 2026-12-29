@@ -12,10 +12,10 @@ type Preview = { managers:Manager[]; owner:string };
 type Match = { home:string; away:string | null };
 
 // Illustrative only: dates must be confirmed once PL postponements are known.
-const groupDates = ['GW19 · 1–3 Jan', 'GW21 · 16–18 Jan', 'GW22 · 23–25 Jan', 'GW24 · 5–7 Feb', 'GW26 · 20–22 Feb', 'GW27 · 26–28 Feb'];
-const playoffDate = 'GW27 · 26–28 Feb';
+const groupDates = ['GW19 · 1–3 Jan', 'GW20 · 5–7 Jan', 'GW21 · 16–18 Jan', 'GW22 · 23–25 Jan', 'GW23 · 30 Jan–1 Feb', 'GW24 · 5–7 Feb'];
+const playoffDate = 'GW24 · 5–7 Feb';
 const finalDate = 'GW36 · weekend of 15 May';
-const knockoutDates = ['GW29 · weekend of 13 Mar', 'GW31 · weekend of 10 Apr', 'GW32 · weekend of 17 Apr', 'GW35 · weekend of 8 May'];
+const knockoutDates = ['GW25 · 9–11 Feb', 'GW26 · 20–22 Feb', 'GW27 · 26–28 Feb', 'GW35 · weekend of 8 May'];
 
 function previewRounds(group:Manager[]):Match[][] {
   const pool:(Manager | null)[] = [...group];
@@ -49,7 +49,7 @@ function CupPreview({ managers, draw }:{ managers:Manager[]; draw:Draw|null }) {
   });
   const isKnockout = active === groups.length;
   const selected = groups[active];
-  return <><p className="sub" style={{margin:'18px 0'}}>Admin preview only · Dates are provisional and based on the proposed schedule. Group positions and scores are examples; no real fixtures or results are saved.</p>
+  return <><p className="sub" style={{margin:'18px 0'}}>Admin preview only · Dates are provisional and include midweek Premier League rounds. Postponements or double gameweeks may require changes. Group positions and scores are examples; no real fixtures or results are saved.</p>
     <div className="score-links cup-nav" role="tablist" aria-label="Cup competitions">{[...names, 'Knock Out'].map((name, i) => <button role="tab" aria-selected={active===i} className={`table-link ${active===i?'active-cup-link':''}`} key={name} onClick={() => setActive(i)}>{name}</button>)}</div>
     {isKnockout ? <section className="panel cup-panel"><div className="cup-panel-heading"><h2>Knock Out</h2><p className="sub">The saved draw is shown below; later opponents are decided by previous results.</p></div>
       {!draw ? <p className="cup-note">No saved Knock Out draw found. Generate the tree on the Knock Out admin page to see its matchups here.</p> : <div className="cup-fixtures">
