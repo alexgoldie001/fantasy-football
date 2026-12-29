@@ -6,6 +6,7 @@ function load(path){const context={exports:{}};vm.runInNewContext(ts.transpileMo
 const {rankCupGroup,resolveCupGroupQualifiers}=load('lib/cup-group-standings.ts');
 const {resolveCupMatch}=load('lib/cup-match-progression.ts');
 const {scoreCupRound}=load('lib/cup-fixture-scores.ts');
+const {seedCupGroups,generateCupGroupMatches}=load('lib/cup-group-fixtures.ts');
 const entries=['a','b','c','d'].map(id=>({id}));
 const m=(homeId,awayId,homePoints,awayPoints,complete=true)=>({homeId,awayId,homePoints,awayPoints,complete});
 // Three teams tie on six points. B beat C, but the mini-league points and
@@ -42,4 +43,15 @@ assert.equal(scoreCupRound({...round,stats:[...stats,...stats]}).status,'unavail
 assert.equal(scoreCupRound({...round,memberships:[...memberships,{...memberships[0],squad_id:'b'}]}).status,'unavailable');
 assert.equal(scoreCupRound({...round,fixtureIds:[10]}).status,'complete');
 assert.equal(scoreCupRound({...round,fixtureIds:[11]}).status,'scheduled');
+const groups=seedCupGroups(Array.from({length:13},(_,i)=>`s${i+1}`));
+assert.equal(groups.map(group=>group.entries.length).join(','),'5,4,4');
+const generated=generateCupGroupMatches(groups);
+assert.equal(generated.length,34,'five-team single and four-team double group fixtures');
+for (const group of groups) for (let round=1;round<=6;round++) {
+  const matches=generated.filter(match=>match.group===group.name&&match.round===round);
+  const squads=matches.flatMap(match=>[match.homeId,match.awayId]);
+  assert.equal(new Set(squads).size,squads.length,'a squad cannot play twice in one group round');
+}
+assert.throws(()=>seedCupGroups(['a','a','b','c']));
+assert.throws(()=>seedCupGroups(['a','b','c']));
 console.log('Cup group standings and progression checks passed.');
