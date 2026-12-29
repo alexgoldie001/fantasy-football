@@ -8,14 +8,40 @@ import { useEffect, useState } from 'react';
 
 type Manager = { id:string; name:string; team:string };
 type Draw = { ties:{ id:string; manager:string }[][]; quarters:string[] };
-type Preview = { managers:Manager[]; owner:string };
+type Schedule = { groups:number[]; playoff:number; final:number; knockout:number[] };
+type Preview = { managers:Manager[]; owner:string; schedule?:Schedule };
 type Match = { home:string; away:string | null };
+type Week = { id:number; deadline:string; completeSet:boolean; matches:{id:number;home:string;away:string;kickoff:string|null}[] };
 
-// Illustrative only: dates must be confirmed once PL postponements are known.
-const groupDates = ['GW19 · 1–3 Jan', 'GW20 · 5–7 Jan', 'GW21 · 16–18 Jan', 'GW22 · 23–25 Jan', 'GW23 · 30 Jan–1 Feb', 'GW24 · 5–7 Feb'];
-const playoffDate = 'GW24 · 5–7 Feb';
-const finalDate = 'GW36 · weekend of 15 May';
-const knockoutDates = ['GW25 · 9–11 Feb', 'GW26 · 20–22 Feb', 'GW27 · 26–28 Feb', 'GW35 · weekend of 8 May'];
+// Illustrative only: fixture dates are obtained from FPL and can change.
+const defaultSchedule:Schedule = { groups:[19,20,21,22,23,24], playoff:24, final:36, knockout:[25,26,27,35] };
+
+function weekLabel(id:number, weeks:Week[]) {
+  const dates = weeks.find(w => w.id === id)?.matches.map(m => m.kickoff).filter((d):d is string => Boolean(d)).sort();
+  if (!dates?.length) return `GW${id} · date unconfirmed`;
+  const fmt = (d:string) => new Intl.DateTimeFormat('en-GB', {timeZone:'Europe/London',day:'numeric',month:'short',year:'numeric'}).format(new Date(d));
+  const first=fmt(dates[0]), last=fmt(dates[dates.length-1]);
+  return `GW${id} · ${first}${first === last ? '' : `–${last}`}`;
+}
+
+function RoundControl({label, current, weeks, weeksAvailable, blocked, conflicts, onSave}:{label:string;current:number;weeks:Week[];weeksAvailable:boolean;blocked:(value:number)=>string;conflicts:(value:number)=>string[];onSave:(value:number)=>void}) {
+  const [editing,setEditing]=useState(false);
+  const [chosen,setChosen]=useState(current);
+  const [confirming,setConfirming]=useState(false);
+  const week=weeks.find(w=>w.id===chosen);
+  const reason=blocked(chosen);
+  const warnings=conflicts(chosen);
+  if (!weeksAvailable) warnings.push('FPL fixture data is unavailable or cannot be verified. Check the fixture list before using this gameweek.');
+  else if (!week?.completeSet) warnings.push('This is not currently a verified full set of 10 fixtures with each club playing once.');
+  if (week && new Date(week.deadline).getTime() <= Date.now()) warnings.push('The FPL deadline for this gameweek has passed; changing a real competition could affect scores.');
+  return <div style={{padding:'14px 20px',border:'1px solid var(--line)',borderRadius:6,background:'#f5f7f1'}}><div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>{label} · {weekLabel(current,weeks)}</strong><button className="table-link" onClick={() => {setChosen(current);setConfirming(false);setEditing(!editing);}}>{editing?'Cancel':'Change gameweek'}</button></div>
+    {editing && <div style={{marginTop:12}}><label>Choose gameweek <select value={chosen} onChange={e=>{setChosen(Number(e.target.value));setConfirming(false);}}>{Array.from({length:38},(_,i)=><option key={i+1} value={i+1}>{weekLabel(i+1,weeks)}{weeksAvailable&&!weeks.find(w=>w.id===i+1)?.completeSet?' · review fixtures':''}</option>)}</select></label>
+      {reason && <p className="form-error">{reason}</p>}{warnings.map(w=><p key={w} className="sub" style={{color:'#8a5014'}}>{w}</p>)}
+      {week && <details><summary>Premier League fixtures ({week.matches.length})</summary>{week.matches.length ? week.matches.map(m=><div key={m.id}>{m.home} v {m.away} · {m.kickoff ? new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(m.kickoff)) : 'Date unconfirmed'}</div>) : <p>No fixtures currently assigned.</p>}</details>}
+      {!confirming ? <button className="primary" disabled={Boolean(reason)||chosen===current} onClick={()=>setConfirming(true)} style={{marginTop:12}}>Review change</button> : <div style={{marginTop:12}}><p>Move {label} from GW{current} to GW{chosen}? {warnings.length?'The warnings above will still apply.':''} This changes this preview only.</p><button className="primary" onClick={()=>{onSave(chosen);setEditing(false);setConfirming(false);}}>Confirm change</button> <button className="table-link" onClick={()=>setConfirming(false)}>Go back</button></div>}
+    </div>}
+  </div>;
+}
 
 function previewRounds(group:Manager[]):Match[][] {
   const pool:(Manager | null)[] = [...group];
@@ -34,10 +60,10 @@ function previewRounds(group:Manager[]):Match[][] {
 }
 
 function Fixture({title,date,home,away}:{title:string;date:string;home:string;away:string|null}) {
-  return <article className="cup-fixture"><div className="cup-fixture-meta"><span>{title}</span><small>{date} 2027 · provisional</small></div><div className="cup-fixture-result"><strong>{home}</strong><b>–</b><strong>{away || 'Bye'}</strong></div></article>;
+  return <article className="cup-fixture"><div className="cup-fixture-meta"><span>{title}</span><small>{date} · provisional</small></div><div className="cup-fixture-result"><strong>{home}</strong><b>–</b><strong>{away || 'Bye'}</strong></div></article>;
 }
 
-function CupPreview({ managers, draw }:{ managers:Manager[]; draw:Draw|null }) {
+function CupPreview({ managers, draw, schedule, setSchedule, weeks, weeksAvailable }:{ managers:Manager[]; draw:Draw|null; schedule:Schedule; setSchedule:(value:Schedule)=>void; weeks:Week[]; weeksAvailable:boolean }) {
   const [scores, setScores] = useState<Record<string, [string,string]>>({});
   const [active, setActive] = useState(0);
   const names = managers.length <= 10 ? ['Olivier Giroud Trophy', 'Ian Dowie Plate'] : ['Olivier Giroud Trophy', 'James Milner Cup', 'Ian Dowie Plate'];
@@ -49,15 +75,18 @@ function CupPreview({ managers, draw }:{ managers:Manager[]; draw:Draw|null }) {
   });
   const isKnockout = active === groups.length;
   const selected = groups[active];
+  const hasPlayoff = groups.some(g => g.group.length >= 5);
+  const groupClashes = (n:number) => schedule.knockout.includes(n) ? ['This clashes with a Knock Out round; you can still confirm it.'] : [];
+  const knockoutClashes = (n:number) => [...schedule.groups,...(hasPlayoff?[schedule.playoff]:[]),schedule.final].includes(n) ? ['This clashes with a group-cup round; you can still confirm it.'] : [];
+  const updateGroup = (index:number, value:number) => { const next=[...schedule.groups]; next[index]=value; setSchedule({...schedule,groups:next}); };
+  const updateKnockout = (index:number, value:number) => { const next=[...schedule.knockout]; next[index]=value; setSchedule({...schedule,knockout:next}); };
+  const groupOrder = (i:number, n:number) => (i>0 && n<=schedule.groups[i-1]) || (i<5 && n>=schedule.groups[i+1]) ? 'Group rounds must remain in order and use different gameweeks.' : (n>=schedule.final || (hasPlayoff && i<5 && n>=schedule.playoff)) ? 'This round must finish before the relevant playoff and final.' : '';
+  const koOrder = (i:number, n:number) => (i>0 && n<=schedule.knockout[i-1]) || (i<3 && n>=schedule.knockout[i+1]) ? 'Knock Out rounds must remain in order and use different gameweeks.' : '';
   return <><p className="sub" style={{margin:'18px 0'}}>Admin preview only · Dates are provisional and include midweek Premier League rounds. Postponements or double gameweeks may require changes. Group positions and scores are examples; no real fixtures or results are saved.</p>
     <div className="score-links cup-nav" role="tablist" aria-label="Cup competitions">{[...names, 'Knock Out'].map((name, i) => <button role="tab" aria-selected={active===i} className={`table-link ${active===i?'active-cup-link':''}`} key={name} onClick={() => setActive(i)}>{name}</button>)}</div>
     {isKnockout ? <section className="panel cup-panel"><div className="cup-panel-heading"><h2>Knock Out</h2><p className="sub">The saved draw is shown below; later opponents are decided by previous results.</p></div>
-      {!draw ? <p className="cup-note">No saved Knock Out draw found. Generate the tree on the Knock Out admin page to see its matchups here.</p> : <div className="cup-fixtures">
-        {draw.ties.map((tie,i) => <Fixture key={`o${i}`} title={`Opening round · Match ${i+1}`} date={knockoutDates[0]} home={tie[0].manager} away={tie[1].manager}/>)}
-        {Array.from({length:4},(_,i) => <Fixture key={`q${i}`} title={`Quarter-final ${i+1}`} date={knockoutDates[1]} home={draw.quarters[2*i]} away={draw.quarters[2*i+1]}/>)}
-        {Array.from({length:2},(_,i) => <Fixture key={`s${i}`} title={`Semi-final ${i+1}`} date={knockoutDates[2]} home={`Winner of quarter-final ${2*i+1}`} away={`Winner of quarter-final ${2*i+2}`}/>)}
-        <Fixture title="Final" date={knockoutDates[3]} home="Winner of semi-final 1" away="Winner of semi-final 2"/>
-      </div>}
+      <div className="cup-fixtures">{['Opening round','Quarter-finals','Semi-finals','Final'].map((label,i)=><div key={label}><RoundControl label={`Knock Out · ${label}`} current={schedule.knockout[i]} weeks={weeks} weeksAvailable={weeksAvailable} blocked={n=>koOrder(i,n)} conflicts={n=>[...knockoutClashes(n),...(i===3 && n+1!==schedule.final?['The group-cup finals are no longer in the following gameweek; check the intended final dates.']:[])]} onSave={n=>updateKnockout(i,n)}/>
+        {!draw ? <p className="sub">No saved Knock Out draw found. Generate the tree on the Knock Out admin page to see its matchups here.</p> : i===0 ? draw.ties.map((tie,j)=><Fixture key={j} title={`Match ${j+1}`} date={weekLabel(schedule.knockout[i],weeks)} home={tie[0].manager} away={tie[1].manager}/>) : i===1 ? Array.from({length:4},(_,j)=><Fixture key={j} title={`Quarter-final ${j+1}`} date={weekLabel(schedule.knockout[i],weeks)} home={draw.quarters[2*j]} away={draw.quarters[2*j+1]}/>) : i===2 ? Array.from({length:2},(_,j)=><Fixture key={j} title={`Semi-final ${j+1}`} date={weekLabel(schedule.knockout[i],weeks)} home={`Winner of quarter-final ${2*j+1}`} away={`Winner of quarter-final ${2*j+2}`}/>) : <Fixture title="Final" date={weekLabel(schedule.knockout[i],weeks)} home="Winner of semi-final 1" away="Winner of semi-final 2"/>}</div>)}</div>
     </section> : selected && (() => {
       const {name, group} = selected;
       const rounds = previewRounds(group);
@@ -68,10 +97,12 @@ function CupPreview({ managers, draw }:{ managers:Manager[]; draw:Draw|null }) {
       return <section className="panel cup-panel"><div className="cup-panel-heading"><h2>{name}</h2><p className="sub">Example group standings · seeded from current league positions, not actual cup results</p></div>
         <div className="cup-table-scroll"><div className="cup-table-head"><span>Place</span><span>Manager</span><strong>Points</strong><span>Played</span><span>Wins</span><span>Draws</span><span>Losses</span><span>Difference</span></div>{group.map((m,i) => <div className="cup-table-row" key={m.id}><b>{i+1}</b><div><strong>{m.name}</strong><small>{m.team}</small></div><strong>–</strong><span>–</span><span>–</span><span>–</span><span>–</span><span>–</span></div>)}</div>
         <div className="cup-fixtures-heading"><div><p className="eyebrow">Match centre</p><h2>Example fixtures</h2></div></div>
-        <div className="cup-fixtures">{rounds.flatMap((round,i) => round.map((m,j) => <Fixture key={`${i}-${j}`} title={`Group · Round ${i+1}`} date={groupDates[i] || 'Date to be confirmed'} home={m.home} away={m.away}/>))}
+        <div className="cup-fixtures">{schedule.groups.map((gw,i) => <div key={i}><RoundControl label={`Group round ${i+1} · all three cups`} current={gw} weeks={weeks} weeksAvailable={weeksAvailable} blocked={n=>groupOrder(i,n)} conflicts={groupClashes} onSave={n=>updateGroup(i,n)}/>{(rounds[i] || []).map((m,j) => <Fixture key={j} title={`Group · Round ${i+1}`} date={weekLabel(gw,weeks)} home={m.home} away={m.away}/>)}{!rounds[i] && <p className="sub">No group fixture in this cup for this round.</p>}</div>)}
           {rounds.length > 6 && <p className="form-error">This group needs additional dates; the six-round provisional schedule is not sufficient.</p>}
-          {group.length >= 5 && <><Fixture title="Playoff · 2nd v 3rd" date={playoffDate} home={group[1].name} away={group[2].name}/><p className="sub">The playoff overlaps the other groups’ sixth round. Enter example scores to test the final; 2nd advances if drawn.</p><div style={{display:'flex',gap:12,flexWrap:'wrap'}}>{[home,away].map((value,i) => <label key={i}>{group[i+1].name} <input aria-label={`${group[i+1].name} example playoff score`} type="number" value={value} onChange={event => setScores(old => ({...old,[name]:i===0?[event.target.value,away]:[home,event.target.value]}))} style={{width:75,marginLeft:8}}/></label>)}</div></>}
-          <Fixture title="Final" date={finalDate} home={group[0]?.name || '1st place'} away={opponent || '2nd place'}/>
+          {hasPlayoff && <RoundControl label="2nd v 3rd playoffs · all qualifying cups" current={schedule.playoff} weeks={weeks} weeksAvailable={weeksAvailable} blocked={n=>n<=schedule.groups[4]||n>=schedule.final?'The playoff must follow the qualifying group rounds and precede the final.':''} conflicts={groupClashes} onSave={n=>setSchedule({...schedule,playoff:n})}/>}
+          {group.length >= 5 && <><Fixture title="Playoff · 2nd v 3rd" date={weekLabel(schedule.playoff,weeks)} home={group[1].name} away={group[2].name}/><p className="sub">Enter example scores to test the final; 2nd advances if drawn.</p><div style={{display:'flex',gap:12,flexWrap:'wrap'}}>{[home,away].map((value,i) => <label key={i}>{group[i+1].name} <input aria-label={`${group[i+1].name} example playoff score`} type="number" value={value} onChange={event => setScores(old => ({...old,[name]:i===0?[event.target.value,away]:[home,event.target.value]}))} style={{width:75,marginLeft:8}}/></label>)}</div></>}
+          <RoundControl label="Cup finals · all three cups" current={schedule.final} weeks={weeks} weeksAvailable={weeksAvailable} blocked={n=>n<=Math.max(...schedule.groups,...(hasPlayoff?[schedule.playoff]:[]))?'The finals must follow all group rounds and playoffs.':''} conflicts={n=>[...groupClashes(n),...(n!==schedule.knockout[3]+1?['This no longer follows the Knock Out final in the next gameweek; check the intended final dates.']:[])]} onSave={n=>setSchedule({...schedule,final:n})}/>
+          <Fixture title="Final" date={weekLabel(schedule.final,weeks)} home={group[0]?.name || '1st place'} away={opponent || '2nd place'}/>
         </div>
       </section>;
     })()}
@@ -81,6 +112,8 @@ function CupPreview({ managers, draw }:{ managers:Manager[]; draw:Draw|null }) {
 export default function CupPage() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [draw, setDraw] = useState<Draw | null>(null);
+  const [weeks, setWeeks] = useState<Week[]>([]);
+  const [weeksAvailable, setWeeksAvailable] = useState(false);
   useEffect(() => { let active = true; (async () => {
     const { data:{session} } = await supabaseBrowser().auth.getSession();
     if (!session) return;
@@ -91,12 +124,13 @@ export default function CupPage() {
       const value = JSON.parse(sessionStorage.getItem('bg-cup-preview-2026-27') || 'null');
       if (active && value?.owner === session.user.id && Array.isArray(value.managers)) {
         setPreview(value);
-        const saved = await fetch('/api/admin/knock-out', {headers, cache:'no-store'});
+        const [saved, fixtures] = await Promise.all([fetch('/api/admin/knock-out', {headers, cache:'no-store'}),fetch('/api/admin/cup-preview/gameweeks', {headers, cache:'no-store'})]);
         if (saved.ok) { const data = await saved.json(); if (active && data.draw?.ties?.length === 5 && data.draw?.quarters?.length === 8) setDraw(data.draw); }
+        if (fixtures.ok) { const data = await fixtures.json(); if (active && Array.isArray(data.weeks)) { setWeeks(data.weeks); setWeeksAvailable(true); } }
       }
     } catch { /* No usable preview or saved draw. */ }
   })(); return () => { active = false; }; }, []);
   return <AppShell><section className="page-heading"><p className="eyebrow">Head-to-head competition</p><h1>Cup.</h1></section>
-    {preview ? <><button className="primary" onClick={() => { sessionStorage.removeItem('bg-cup-preview-2026-27'); setPreview(null); }}>Close preview</button><CupPreview managers={preview.managers} draw={draw}/></> : <section className="panel cup-coming-soon"><Trophy size={28}/><div><h2>COMING SOON</h2><p className="sub">The cup competitions will be generated by the commissioner midway through the 2026/27 season.</p></div></section>}
+    {preview ? <><button className="primary" onClick={() => { sessionStorage.removeItem('bg-cup-preview-2026-27'); setPreview(null); }}>Close preview</button><CupPreview managers={preview.managers} draw={draw} weeks={weeks} weeksAvailable={weeksAvailable} schedule={preview.schedule || defaultSchedule} setSchedule={schedule=>{const updated={...preview,schedule};sessionStorage.setItem('bg-cup-preview-2026-27',JSON.stringify(updated));setPreview(updated);}}/></> : <section className="panel cup-coming-soon"><Trophy size={28}/><div><h2>COMING SOON</h2><p className="sub">The cup competitions will be generated by the commissioner midway through the 2026/27 season.</p></div></section>}
   </AppShell>;
 }
