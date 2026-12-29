@@ -31,7 +31,7 @@ export function AppShell({ children }:{ children:React.ReactNode }) {
   }, [path, router]);
 
   async function logout() { await supabaseBrowser().auth.signOut(); router.replace('/'); router.refresh(); }
-  if (!ready || !account) return <div className="app-loading">Loading your league…</div>;
+  if (!ready || !account || (path.startsWith('/admin/') && !account.isAdmin)) return <div className="app-loading">Loading your league…</div>;
 
   const links = [
     { href:'/league', label:'League', icon:Trophy },
@@ -39,7 +39,7 @@ export function AppShell({ children }:{ children:React.ReactNode }) {
     { href:'/players', label:'Players', icon:Users },
     { href:'/transfers', label:'Transfers', icon:BarChart3 },
     { href:'/cup', label:'Cup', icon:Trophy },
-    ...(account.isAdmin ? [{ href:'/admin/managers', label:'Manage', icon:UserRoundCog }] : []),
+    ...(account.isAdmin ? [{ href:'/admin/managers', label:'Manage', icon:UserRoundCog }, { href:'/admin/knock-out', label:'Knock out', icon:Trophy }] : []),
   ];
   const initials = account.name.split(/\s+/).map(part => part[0]).slice(0, 2).join('').toUpperCase();
 
