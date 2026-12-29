@@ -3,7 +3,7 @@
 import { AppShell } from '@/components/app-shell';
 import { cupKnockoutProgression } from '@/lib/cup-knockout-progression';
 import { supabaseBrowser } from '@/lib/supabase-browser';
-import { Trophy } from 'lucide-react';
+import { ChevronDown, Trophy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 type Manager = { id:string; name:string; team:string };
@@ -34,7 +34,7 @@ function RoundControl({label, current, weeks, weeksAvailable, blocked, conflicts
   if (!weeksAvailable) warnings.push('FPL fixture data is unavailable or cannot be verified. Check the fixture list before using this gameweek.');
   else if (!week?.completeSet) warnings.push('This is not currently a verified full set of 10 fixtures with each club playing once.');
   if (week && new Date(week.deadline).getTime() <= Date.now()) warnings.push('The FPL deadline for this gameweek has passed; changing a real competition could affect scores.');
-  return <div style={{padding:'14px 20px',border:'1px solid var(--line)',borderRadius:6,background:'#f5f7f1'}}><div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>{label}</strong><select aria-label={`${label} gameweek`} value={chosen} onChange={e=>{setChosen(Number(e.target.value));setConfirming(false);}}>{Array.from({length:38},(_,i)=><option key={i+1} value={i+1}>{weekLabel(i+1,weeks)}{weeksAvailable&&!weeks.find(w=>w.id===i+1)?.completeSet?' · review fixtures':''}</option>)}</select></div>
+  return <div style={{padding:'14px 20px',border:'1px solid var(--line)',borderRadius:6,background:'#f5f7f1'}}><div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>{label}</strong><span className="cup-gameweek-select"><select aria-label={`${label} gameweek`} value={chosen} onChange={e=>{setChosen(Number(e.target.value));setConfirming(false);}}>{Array.from({length:38},(_,i)=><option key={i+1} value={i+1}>{weekLabel(i+1,weeks)}{weeksAvailable&&!weeks.find(w=>w.id===i+1)?.completeSet?' · review fixtures':''}</option>)}</select><ChevronDown size={16} strokeWidth={2.4} aria-hidden="true"/></span></div>
     {chosen !== current && <div style={{marginTop:12}}>
       {reason && <p className="form-error">{reason}</p>}{warnings.map(w=><p key={w} className="sub" style={{color:'#8a5014'}}>{w}</p>)}
       {week && <details><summary>Premier League fixtures ({week.matches.length})</summary>{week.matches.length ? week.matches.map(m=><div key={m.id}>{m.home} v {m.away} · {m.kickoff ? new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(m.kickoff)) : 'Date unconfirmed'}</div>) : <p>No fixtures currently assigned.</p>}</details>}
