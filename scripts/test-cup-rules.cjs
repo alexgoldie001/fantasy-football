@@ -2,11 +2,12 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const ts=require('typescript');
-function load(path){const context={exports:{}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,context);return context.exports;}
+function load(path){const context={exports:{},require:name=>{if(!name.startsWith('@/lib/'))throw new Error(`Unexpected import: ${name}`);return load('lib/'+name.slice(6)+'.ts');}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,context);return context.exports;}
 const {rankCupGroup,resolveCupGroupQualifiers}=load('lib/cup-group-standings.ts');
 const {resolveCupMatch}=load('lib/cup-match-progression.ts');
 const {scoreCupRound}=load('lib/cup-fixture-scores.ts');
 const {seedCupGroups,generateCupGroupMatches}=load('lib/cup-group-fixtures.ts');
+const {buildCupDryRunPlan}=load('lib/cup-dry-run-plan.ts');
 const entries=['a','b','c','d'].map(id=>({id}));
 const m=(homeId,awayId,homePoints,awayPoints,complete=true)=>({homeId,awayId,homePoints,awayPoints,complete});
 // Three teams tie on six points. B beat C, but the mini-league points and
@@ -54,4 +55,12 @@ for (const group of groups) for (let round=1;round<=6;round++) {
 }
 assert.throws(()=>seedCupGroups(['a','a','b','c']));
 assert.throws(()=>seedCupGroups(['a','b','c']));
+const managers=Array.from({length:13},(_,i)=>({id:`s${i+1}`,manager:`Manager ${i+1}`}));
+const draw13={ties:Array.from({length:5},(_,i)=>managers.slice(i*2,i*2+2)),quarters:['Winner of match 1','Winner of match 2','Winner of match 3','Winner of match 4','Winner of match 5','Manager 11 · bye','Manager 12 · bye','Manager 13 · bye']};
+const plan=buildCupDryRunPlan(managers,draw13,17,Array.from({length:10},(_,i)=>i+1),Object.fromEntries(managers.map((m,i)=>[m.id,30-i])));
+assert.equal(plan.matches.length,34);
+assert.equal(plan.knockout.reduce((sum,round)=>sum+round.matches.length,0),12);
+assert.equal(plan.ruleChecks.knockoutDraw,'awaiting-knockout-tiebreak');
+assert.equal(plan.ruleChecks.playoff,'decided');
+assert.throws(()=>buildCupDryRunPlan(managers,draw13,17,[1,1],{}));
 console.log('Cup group standings and progression checks passed.');
