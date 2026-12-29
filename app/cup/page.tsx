@@ -25,20 +25,20 @@ function weekLabel(id:number, weeks:Week[]) {
 }
 
 function RoundControl({label, current, weeks, weeksAvailable, blocked, conflicts, onSave}:{label:string;current:number;weeks:Week[];weeksAvailable:boolean;blocked:(value:number)=>string;conflicts:(value:number)=>string[];onSave:(value:number)=>void}) {
-  const [editing,setEditing]=useState(false);
   const [chosen,setChosen]=useState(current);
   const [confirming,setConfirming]=useState(false);
+  useEffect(() => { setChosen(current); setConfirming(false); }, [current]);
   const week=weeks.find(w=>w.id===chosen);
   const reason=blocked(chosen);
   const warnings=conflicts(chosen);
   if (!weeksAvailable) warnings.push('FPL fixture data is unavailable or cannot be verified. Check the fixture list before using this gameweek.');
   else if (!week?.completeSet) warnings.push('This is not currently a verified full set of 10 fixtures with each club playing once.');
   if (week && new Date(week.deadline).getTime() <= Date.now()) warnings.push('The FPL deadline for this gameweek has passed; changing a real competition could affect scores.');
-  return <div style={{padding:'14px 20px',border:'1px solid var(--line)',borderRadius:6,background:'#f5f7f1'}}><div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>{label} · {weekLabel(current,weeks)}</strong><button className="table-link" onClick={() => {setChosen(current);setConfirming(false);setEditing(!editing);}}>{editing?'Cancel':'Change gameweek'}</button></div>
-    {editing && <div style={{marginTop:12}}><label>Choose gameweek <select value={chosen} onChange={e=>{setChosen(Number(e.target.value));setConfirming(false);}}>{Array.from({length:38},(_,i)=><option key={i+1} value={i+1}>{weekLabel(i+1,weeks)}{weeksAvailable&&!weeks.find(w=>w.id===i+1)?.completeSet?' · review fixtures':''}</option>)}</select></label>
+  return <div style={{padding:'14px 20px',border:'1px solid var(--line)',borderRadius:6,background:'#f5f7f1'}}><div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>{label}</strong><select aria-label={`${label} gameweek`} value={chosen} onChange={e=>{setChosen(Number(e.target.value));setConfirming(false);}}>{Array.from({length:38},(_,i)=><option key={i+1} value={i+1}>{weekLabel(i+1,weeks)}{weeksAvailable&&!weeks.find(w=>w.id===i+1)?.completeSet?' · review fixtures':''}</option>)}</select></div>
+    {chosen !== current && <div style={{marginTop:12}}>
       {reason && <p className="form-error">{reason}</p>}{warnings.map(w=><p key={w} className="sub" style={{color:'#8a5014'}}>{w}</p>)}
       {week && <details><summary>Premier League fixtures ({week.matches.length})</summary>{week.matches.length ? week.matches.map(m=><div key={m.id}>{m.home} v {m.away} · {m.kickoff ? new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(m.kickoff)) : 'Date unconfirmed'}</div>) : <p>No fixtures currently assigned.</p>}</details>}
-      {!confirming ? <button className="primary" disabled={Boolean(reason)||chosen===current} onClick={()=>setConfirming(true)} style={{marginTop:12}}>Review change</button> : <div style={{marginTop:12}}><p>Move {label} from GW{current} to GW{chosen}? {warnings.length?'The warnings above will still apply.':''} This changes this preview only.</p><button className="primary" onClick={()=>{onSave(chosen);setEditing(false);setConfirming(false);}}>Confirm change</button> <button className="table-link" onClick={()=>setConfirming(false)}>Go back</button></div>}
+      {!confirming ? <><button className="primary" disabled={Boolean(reason)} onClick={()=>setConfirming(true)} style={{marginTop:12}}>Review change</button> <button className="table-link" onClick={()=>setChosen(current)}>Cancel</button></> : <div style={{marginTop:12}}><p>Move {label} from GW{current} to GW{chosen}? {warnings.length?'The warnings above will still apply.':''} This changes this preview only.</p><button className="primary" onClick={()=>{onSave(chosen);setConfirming(false);}}>Confirm change</button> <button className="table-link" onClick={()=>setConfirming(false)}>Go back</button></div>}
     </div>}
   </div>;
 }
