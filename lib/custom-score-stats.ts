@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { leaguePosition } from '@/lib/tff-position';
 
 export type CustomScoreStat = {
+  fixture_id:number;
   fpl_id:number;
   gameweek:number;
   kickoff_at:string;
@@ -65,7 +66,7 @@ export async function loadCustomScoreStats(playerIds?:number[]) {
     if (!player) return [];
     const position = leaguePosition(player);
     const eligibleForCleanSheet = position === 'GK' || position === 'DEF';
-    return [{ fpl_id:fixture.fpl_id, gameweek:fixture.gameweek, kickoff_at:fixture.kickoff_at, points:fixtureCustomScore(fixture, position), goals:Number(fixture.goals || 0), assists:Number(fixture.assists || 0), clean_sheets:eligibleForCleanSheet ? Number(fixture.clean_sheets || 0) : 0, position }];
+    return [{ fixture_id:fixture.fixture_id, fpl_id:fixture.fpl_id, gameweek:fixture.gameweek, kickoff_at:fixture.kickoff_at, points:fixtureCustomScore(fixture, position), goals:Number(fixture.goals || 0), assists:Number(fixture.assists || 0), clean_sheets:eligibleForCleanSheet ? Number(fixture.clean_sheets || 0) : 0, position }];
   });
   const matchedPlayerIds = new Set((players || []).map(player => player.fpl_id));
   return { rows, matchedPlayerIds, matchedPositions:new Map((players || []).map(player => [player.fpl_id, leaguePosition(player as FplPlayer)])), unmatchedPlayers:[] };
