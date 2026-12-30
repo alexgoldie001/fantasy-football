@@ -1,0 +1,24 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const ts=require('typescript');
+const source=ts.transpileModule(fs.readFileSync('lib/fixture-sync.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+const keys=['minutes','starts','goals_scored','assists','red_cards','yellow_cards','penalties_missed','own_goals','saves','penalties_saved','clean_sheets','goals_conceded','tackles'];
+const fixtures=[{id:7,event:1,kickoff_time:'2026-08-22T15:00:00Z',started:true,finished:true,team_h:1,team_a:2,team_h_score:0,team_a_score:0}];
+const statValues=Object.fromEntries(keys.map(k=>[k,k==='minutes'?90:k==='starts'?1:0]));
+let failLive=false,writes=0;
+const db={from(table){return {select(){return {eq:async()=>({data:[{fpl_id:54,position:'MID'}],error:null})}},upsert:async(rows)=>{writes++;assert.equal(table,'fpl_fixture_player_stats');assert.equal(rows[0].raw.cup_incomplete,undefined);return {error:null}}}}};
+const context={exports:{},require(name){if(name==='@/lib/supabase-admin')return {supabaseAdmin:()=>db};if(name==='@/lib/tff-position')return {leaguePosition:p=>p.position};if(name==='@/lib/fpl-stat-overrides')return {applyFixtureStatOverrides:(id,fixture,stats)=>{if(id===54&&fixture===7)stats.set('yellow_cards',{identifier:'yellow_cards',value:1,points:0})}};throw new Error(name)},fetch:async url=>url.includes('bootstrap-static')?{ok:true,json:async()=>({elements:[{id:54,team:1}]})}:url.includes('/fixtures/')?{ok:true,json:async()=>fixtures}:{ok:!failLive,json:async()=>({elements:[{id:54,stats:statValues,explain:[{fixture:7,stats:[]}]}]})}};
+vm.runInNewContext(source,context);
+(async()=>{
+  const records=await context.exports.collectFixtureScores(true);
+  assert.equal(writes,0,'cup collection must never write league records');
+  assert.equal(records[0].raw.stats.find(s=>s.identifier==='yellow_cards').value,1,'approved correction remains');
+  assert.equal(records[0].raw.cup_incomplete,false);
+  assert.equal(await context.exports.syncFixtureScores(),1);
+  assert.equal(writes,1,'normal league refresh still writes the same table');
+  failLive=true;
+  await assert.rejects(context.exports.collectFixtureScores(true),/unavailable/);
+  assert.equal(writes,1,'a failed cup collection does not write');
+  console.log('Cup-only refresh isolation and failure checks passed.');
+})().catch(e=>{console.error(e);process.exitCode=1});
