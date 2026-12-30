@@ -16,6 +16,7 @@ export async function collectFixtureScores(strict=false) {
   if(!fixturesResponse.ok)throw new Error('Unable to retrieve FPL fixtures.');
   if(!bootstrapResponse.ok)throw new Error('Unable to retrieve FPL players.');
   const [fixtures,bootstrap]=await Promise.all([fixturesResponse.json() as Promise<Fixture[]>,bootstrapResponse.json() as Promise<{elements?:Array<{id:number;team:number}>}>]);
+  if(strict && (!Array.isArray(fixtures)||!Array.isArray(bootstrap.elements)||!bootstrap.elements.length)) throw new Error('FPL fixture or player data is incomplete.');
   const playerTeams=new Map((bootstrap.elements||[]).map(player=>[player.id,player.team]));
   const { data:leaguePlayers, error:leaguePlayersError }=await supabaseAdmin().from('fpl_players_2026_27').select('fpl_id,position,web_name,first_name,second_name,team_name').eq('season','2026/27');
   if(leaguePlayersError)throw leaguePlayersError;
@@ -28,7 +29,7 @@ export async function collectFixtureScores(strict=false) {
   const fixtureMap=new Map<number,Fixture>(fixtures.filter(fixture=>fixture.started&&fixture.event&&fixture.kickoff_time).map(fixture=>[fixture.id,fixture]));
   const gameweeks=[...new Set([...fixtureMap.values()].map(fixture=>fixture.event))]; const records:any[]=[];
   const responses=await Promise.all(gameweeks.map(async gameweek=>{const response=await fetch(`https://fantasy.premierleague.com/api/event/${gameweek}/live/`,{headers:{'User-Agent':'BailsAndGoldiesFantasy/1.0'},cache:'no-store'});if(!response.ok&&strict)throw new Error(`FPL gameweek ${gameweek} data is unavailable.`);return response.ok?{gameweek,live:await response.json()}:null;}));
-  for(const result of responses){if(!result)continue;if(strict&&!Array.isArray(result.live.elements))throw new Error(`FPL gameweek ${result.gameweek} data is incomplete.`);for(const element of (result.live.elements||[]) as LiveElement[]){
+  for(const result of responses){if(!result)continue;if(strict&&(!Array.isArray(result.live.elements)||!result.live.elements.length))throw new Error(`FPL gameweek ${result.gameweek} data is incomplete.`);if(strict){const liveIds=new Set((result.live.elements as LiveElement[]).map(e=>e.id));if((bootstrap.elements||[]).some(p=>!liveIds.has(p.id)))throw new Error(`FPL gameweek ${result.gameweek} player data is incomplete.`);}for(const element of (result.live.elements||[]) as LiveElement[]){
     const activeExplains=(element.explain||[]).filter(explain=>fixtureMap.has(explain.fixture));
     if(strict && activeExplains.length && (!element.stats || LEAGUE_SCORING_STATS.some(key=>element.stats?.[key]===undefined))) throw new Error(`FPL gameweek ${result.gameweek} has incomplete player statistics.`);
     for(const explain of activeExplains){const fixture=fixtureMap.get(explain.fixture);if(!fixture)continue;const stats=new Map((explain.stats||[]).map(stat=>[stat.identifier,stat]));

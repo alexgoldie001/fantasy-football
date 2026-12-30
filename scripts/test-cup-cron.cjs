@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const ts=require('typescript');
+let allowed=false,fetches=0;
+const rows=[{league_id:'league'}];
+const q={select(){return q},eq(){return q},then(resolve){return Promise.resolve({data:rows,error:null}).then(resolve)}};
+const imports={'next/server':{NextResponse:{json:(data,init={})=>({data,status:init.status||200})}},'@/lib/api-auth':{cronAuthorised:()=>allowed},'@/lib/supabase-admin':{supabaseAdmin:()=>({from:()=>q})}};
+const context={exports:{},process:{env:{CRON_SECRET:'test'}},URL,Promise,fetch:async(url,options)=>{fetches++;assert.match(String(url),/\/api\/admin\/cup-live\/refresh$/);assert.equal(JSON.parse(options.body).leagueId,'league');return {ok:true}},require:name=>{if(!imports[name])throw new Error(name);return imports[name]}};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/api/cron/cup-refresh/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,context);
+(async()=>{assert.equal((await context.exports.GET({url:'https://example.test'})).status,401);assert.equal(fetches,0);allowed=true;const result=await context.exports.GET({url:'https://example.test'});assert.equal(result.status,200);assert.equal(result.data.competitions,1);assert.equal(result.data.failures,0);assert.equal(fetches,1);console.log('Independent cup schedule authorization and routing checks passed.');})().catch(e=>{console.error(e);process.exitCode=1});

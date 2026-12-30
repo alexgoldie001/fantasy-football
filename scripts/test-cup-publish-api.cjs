@@ -1,0 +1,21 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const ts=require('typescript');
+const source=ts.transpileModule(fs.readFileSync('app/api/admin/cup-live/publish/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+const ids=Array.from({length:13},(_,i)=>`s${i+1}`);
+let authorised=true,rpcCalls=0;
+const draw={ties:[],quarters:[]};
+const db={from(table){const query={select(){return query},eq(){return query},maybeSingle:async()=>({data:{draw},error:null}),then(resolve){return Promise.resolve({data:ids.map(id=>({id})),error:null}).then(resolve)}};return query},rpc:async(name,args)=>{rpcCalls++;assert.equal(name,'cup_v2_publish');assert.equal(args.p_league,'league');assert.equal(args.p_actor,'admin');return {data:'cup-id',error:null}}};
+const imports={'next/server':{NextResponse:{json:(data,init={})=>({data,status:init.status||200})}},'@/lib/api-auth':{commissionerFromRequest:async()=>authorised?{id:'admin',leagueId:'league'}:null},'@/lib/supabase-admin':{supabaseAdmin:()=>db},'@/lib/scoreboard':{scoreBoard:async()=>({rows:ids.map(id=>({id,manager:id}))})},'@/lib/cup-live-plan':{buildCupLivePlan:(managers,draw,schedule,fixtures)=>({managers,draw,schedule,fixtures})}};
+const context={exports:{},require:name=>{if(!imports[name])throw new Error(name);return imports[name]},fetch:async url=>({ok:true,json:async()=>url.includes('bootstrap')?{events:[{deadline_time:'2026-08-01'}]}:[]})};
+vm.runInNewContext(source,context);
+const req=body=>({json:async()=>body});
+(async()=>{
+  authorised=false;assert.equal((await context.exports.POST(req({}))).status,403);assert.equal(rpcCalls,0);
+  authorised=true;assert.equal((await context.exports.POST(req({managerIds:Array(13).fill('s1')}))).status,400);assert.equal(rpcCalls,0);
+  assert.equal((await context.exports.POST(req({managerIds:ids,schedule:{},draw:{ties:[],quarters:['changed']}}))).status,400);assert.equal(rpcCalls,0);
+  assert.equal((await context.exports.POST(req({managerIds:[...ids.slice(0,12),'other'],schedule:{},draw}))).status,400);assert.equal(rpcCalls,0);
+  const result=await context.exports.POST(req({managerIds:ids,schedule:{},draw}));assert.equal(result.status,200);assert.equal(result.data.competitionId,'cup-id');assert.equal(rpcCalls,1);
+  console.log('Cup publication API permission and manager checks passed. No real database writes.');
+})().catch(error=>{console.error(error);process.exitCode=1});

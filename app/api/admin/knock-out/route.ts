@@ -43,6 +43,9 @@ export async function POST(request:NextRequest) {
   try {
     const body = await request.json();
     const db = supabaseAdmin();
+    const {data:published,error:publishedError}=await db.from('cup_v2_competitions').select('id').eq('league_id',admin.leagueId).eq('season',season).eq('status','published').maybeSingle();
+    if(publishedError) throw publishedError;
+    if(published) return NextResponse.json({error:'The cup draw is final because the competitions have been published.'},{status:409});
     if (body.action === 'import') {
       if (!validDraw(body.draw)) return NextResponse.json({ error:'The existing browser draw is invalid.' }, { status:400 });
       // Insert only: another admin's saved draw must never be overwritten by migration.

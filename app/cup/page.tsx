@@ -1,6 +1,7 @@
 'use client';
 
 import { AppShell } from '@/components/app-shell';
+import { CupPublished, type PublishedCup } from '@/components/cup-published';
 import { cupKnockoutProgression } from '@/lib/cup-knockout-progression';
 import { supabaseBrowser } from '@/lib/supabase-browser';
 import { ChevronDown, Trophy } from 'lucide-react';
@@ -135,6 +136,33 @@ export default function CupPage() {
   const [testing,setTesting]=useState(false);
   const [testMessage,setTestMessage]=useState('');
   const [showPublishWarning,setShowPublishWarning]=useState(false);
+  const [published,setPublished]=useState<PublishedCup|null>(null);
+  const [accessToken,setAccessToken]=useState('');
+  const [isAdmin,setIsAdmin]=useState(false);
+  const [publishing,setPublishing]=useState(false);
+  const [publishError,setPublishError]=useState('');
+  const [liveLoading,setLiveLoading]=useState(true);
+  const [liveError,setLiveError]=useState('');
+  async function reloadPublished(token=accessToken) {
+    const response=await fetch('/api/cup-live',{headers:{Authorization:`Bearer ${token}`},cache:'no-store'});
+    if(!response.ok) throw new Error('Unable to load the published cups.');
+    const data=await response.json();setPublished(data.competition?data:null);
+  }
+  async function publishCups() {
+    if(!preview||!accessToken)return;
+    setPublishing(true);setPublishError('');
+    try {
+      const response=await fetch('/api/admin/cup-live/publish',{method:'POST',headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},body:JSON.stringify({managerIds:preview.managers.map(m=>m.id),schedule:preview.schedule||defaultSchedule,draw})});
+      const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to publish cups.');
+      setShowPublishWarning(false);
+      try {await reloadPublished(accessToken);} catch {setLiveError('The cups were published, but the page could not reload them. Refresh the page to view them.');}
+    } catch(error) {
+      // A network timeout can occur after the atomic transaction committed.
+      // Check published state before encouraging anyone to retry.
+      try {const check=await fetch('/api/cup-live',{headers:{Authorization:`Bearer ${accessToken}`},cache:'no-store'});if(check.ok){const state=await check.json();if(state.competition){setPublished(state);setShowPublishWarning(false);return;}}} catch {/* The result is still unknown. */}
+      setPublishError(`${error instanceof Error?error.message:'Unable to publish cups.'} If the connection failed, refresh this page before trying again.`);
+    }finally{setPublishing(false);}
+  }
   const [refreshingCups,setRefreshingCups]=useState(false);
   const [refreshMessage,setRefreshMessage]=useState('');
   async function refreshCupPreview() {
@@ -165,10 +193,19 @@ export default function CupPage() {
   }
   useEffect(() => { let active = true; (async () => {
     const { data:{session} } = await supabaseBrowser().auth.getSession();
-    if (!session) return;
+    if (!session) {if(active)setLiveLoading(false);return;}
+    if(active)setAccessToken(session.access_token);
     const headers = {Authorization:`Bearer ${session.access_token}`};
-    const response = await fetch('/api/me', { headers, cache:'no-store' });
+    let response:Response;
+    try {
+      const [me,live]=await Promise.all([fetch('/api/me', { headers, cache:'no-store' }),fetch('/api/cup-live',{headers,cache:'no-store'})]);
+      if(!live.ok)throw new Error('Unable to check published cups.');
+      const data=await live.json();if(active&&data.competition)setPublished(data);
+      response=me;
+    } catch {if(active){setLiveError('Unable to check published cups. Please try again.');setLiveLoading(false);}return;}
+    if(active)setLiveLoading(false);
     if (!response.ok || !(await response.json()).user?.isAdmin) return;
+    if(active)setIsAdmin(true);
     try {
       const value = JSON.parse(sessionStorage.getItem('bg-cup-preview-2026-27') || 'null');
       if (active && value?.owner === session.user.id && Array.isArray(value.managers)) {
@@ -181,6 +218,6 @@ export default function CupPage() {
     } catch { /* No usable preview or saved draw. */ }
   })(); return () => { active = false; }; }, []);
   return <AppShell><section className="page-heading"><p className="eyebrow">Head-to-head competition</p><h1>Cup.</h1></section>
-    {preview ? <><div style={{display:'flex',gap:12,flexWrap:'wrap'}}><button className="primary" onClick={() => { sessionStorage.removeItem('bg-cup-preview-2026-27'); setPreview(null); }}>Close preview</button><button className="primary" disabled={testing} onClick={runBackendTest}>{testing?'Testing backend…':'Run backend test'}</button><button className="primary" disabled={refreshingCups} onClick={refreshCupPreview}>{refreshingCups?'Refreshing cup preview…':'Refresh cup preview'}</button><button className="primary" onClick={()=>setShowPublishWarning(true)}>Go live</button></div>{refreshMessage&&<p role="status" className="sub">{refreshMessage}</p>}{showPublishWarning&&<section className="panel" role="dialog" aria-modal="true" aria-labelledby="cup-publish-title" style={{marginTop:16,padding:24}}><h2 id="cup-publish-title">Go live</h2><p>This will publish all cup competitions to other managers - the draw is final and you will not be able to make changes, are you sure you want to proceed</p><p className="sub">Publishing is not available yet: live fixtures, saved results and progression still need to be completed and verified. No cups will be published from this screen.</p><div style={{display:'flex',gap:12,alignItems:'center'}}><button className="primary" disabled style={{opacity:0.55,cursor:'not-allowed'}}>Publish cups</button><button className="table-link" onClick={()=>setShowPublishWarning(false)}>Cancel</button></div></section>}{testMessage&&<p role="status" className="sub">{testMessage}</p>}<CupPreview managers={preview.managers} draw={draw} weeks={weeks} weeksAvailable={weeksAvailable} previewScores={previewScores} schedule={preview.schedule || defaultSchedule} setSchedule={schedule=>{const updated={...preview,schedule};sessionStorage.setItem('bg-cup-preview-2026-27',JSON.stringify(updated));setPreview(updated);}}/></> : <section className="panel cup-coming-soon"><Trophy size={28}/><div><h2>COMING SOON</h2><p className="sub">The cup competitions will be generated by the commissioner midway through the 2026/27 season.</p></div></section>}
+    {liveLoading ? <p className="sub">Loading cups…</p> : liveError ? <p role="alert" className="form-error">{liveError}</p> : published ? <CupPublished cup={published} isAdmin={isAdmin} token={accessToken} onReload={()=>{void reloadPublished().catch(()=>setLiveError('Unable to reload cup results.'));}}/> : preview ? <><div style={{display:'flex',gap:12,flexWrap:'wrap'}}><button className="primary" onClick={() => { sessionStorage.removeItem('bg-cup-preview-2026-27'); setPreview(null); }}>Close preview</button><button className="primary" disabled={testing} onClick={runBackendTest}>{testing?'Testing backend…':'Run backend test'}</button><button className="primary" disabled={refreshingCups} onClick={refreshCupPreview}>{refreshingCups?'Refreshing cup preview…':'Refresh cup preview'}</button><button className="primary" onClick={()=>setShowPublishWarning(true)}>Go live</button></div>{refreshMessage&&<p role="status" className="sub">{refreshMessage}</p>}{showPublishWarning&&<section className="panel" role="dialog" aria-modal="true" aria-labelledby="cup-publish-title" style={{marginTop:16,padding:24}}><h2 id="cup-publish-title">Go live</h2><p>This will publish all cup competitions to other managers - the draw is final and you will not be able to make changes, are you sure you want to proceed</p><p className="sub">Admins can still change gameweeks after publication.</p>{publishError&&<p role="alert" className="form-error">{publishError}</p>}<div style={{display:'flex',gap:12,alignItems:'center'}}><button className="primary" disabled={publishing} onClick={publishCups}>{publishing?'Publishing…':'Publish cups'}</button><button className="table-link" onClick={()=>setShowPublishWarning(false)}>Cancel</button></div></section>}{testMessage&&<p role="status" className="sub">{testMessage}</p>}<CupPreview managers={preview.managers} draw={draw} weeks={weeks} weeksAvailable={weeksAvailable} previewScores={previewScores} schedule={preview.schedule || defaultSchedule} setSchedule={schedule=>{const updated={...preview,schedule};sessionStorage.setItem('bg-cup-preview-2026-27',JSON.stringify(updated));setPreview(updated);}}/></> : <section className="panel cup-coming-soon"><Trophy size={28}/><div><h2>COMING SOON</h2><p className="sub">The cup competitions will be generated by the commissioner midway through the 2026/27 season.</p></div></section>}
   </AppShell>;
 }

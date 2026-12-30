@@ -13,3 +13,11 @@ export function resolveCupMatch(result:Result, kind:'group-playoff'|'knockout', 
   if (!secondPlaceId || (secondPlaceId!==result.homeId && secondPlaceId!==result.awayId)) throw new Error('The second-place manager is required for a drawn playoff');
   return {status:'decided' as const,winner:secondPlaceId};
 }
+
+/** A final remains undecided after a draw until a replay produces a winner. */
+export function resolveCupFinal(result:Result) {
+  if (!result.complete) return {status:'awaiting-result' as const};
+  if (result.homeId===result.awayId || !Number.isFinite(result.homePoints) || !Number.isFinite(result.awayPoints)) throw new Error('Invalid cup result');
+  if (result.homePoints===result.awayPoints) return {status:'replay-required' as const};
+  return {status:'decided' as const,winner:result.homePoints>result.awayPoints?result.homeId:result.awayId};
+}
