@@ -37,6 +37,7 @@ export function buildCupDryRunPlan(managers:Manager[],draw:Draw,gameweek:number,
   });
   // Fixed synthetic tie verifies the safety behaviour without changing results.
   const synthetic={homeId:'second',awayId:'third',homePoints:1,awayPoints:1,complete:true};
-  const ruleChecks={playoff:resolveCupMatch(synthetic,'group-playoff','second').status,knockoutDraw:resolveCupMatch(synthetic,'knockout').status};
+  const knockoutTie=resolveCupMatch(synthetic,'knockout',undefined,{second:3,third:8});
+  const ruleChecks={playoff:resolveCupMatch(synthetic,'group-playoff','second').status,knockoutDraw:knockoutTie.status,knockoutWinner:knockoutTie.status==='decided'?knockoutTie.winner:null};
   return {groups,rounds,matches,knockout,standings,ruleChecks};
 }

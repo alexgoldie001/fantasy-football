@@ -142,7 +142,7 @@ export default function CupPage() {
       const response=await fetch('/api/admin/cup-preview/dry-run',{method:'POST',headers:{Authorization:`Bearer ${session.access_token}`}});
       const data=await response.json();
       if (!response.ok) throw new Error(data.error || 'Backend test failed.');
-      setTestMessage(`Backend test passed using FPL GW${data.gameweek}: ${data.result.groups} groups, ${data.result.entries} managers, ${data.result.rounds} rounds, ${data.result.matches} matches and ${data.result.scoreSnapshots} score snapshots. All test records were rolled back. A tied Knock Out match correctly waits for its rule.`);
+      setTestMessage(`Backend test passed using FPL GW${data.gameweek}: ${data.result.groups} groups, ${data.result.entries} managers, ${data.result.rounds} rounds, ${data.result.matches} matches and ${data.result.scoreSnapshots} score snapshots. All test records were rolled back. In a drawn Knock Out test, the higher league position advances.`);
     } catch(error) { setTestMessage(error instanceof Error?error.message:'Backend test failed.'); }
     finally {setTesting(false);}
   }

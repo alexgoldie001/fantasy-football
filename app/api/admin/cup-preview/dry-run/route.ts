@@ -38,6 +38,7 @@ export async function POST(request:NextRequest) {
     if (!gameweek) throw new Error('No completed full FPL gameweek with stored scores was found for the test.');
     const fixtureIds=fixtures.filter((f:{event:number})=>f.event===gameweek).map((f:{id:number})=>f.id);
     const plan=buildCupDryRunPlan(managers,drawRow.draw,gameweek,fixtureIds,totals.scores[String(gameweek)]||{});
+    if (plan.ruleChecks.playoff!=='decided' || plan.ruleChecks.knockoutDraw!=='decided' || plan.ruleChecks.knockoutWinner!=='second') throw new Error('The cup tie-break checks failed.');
     const {data:result,error:rpcError}=await db.rpc('cup_v2_test_draft',{p_league:admin.leagueId,p_actor:admin.id,p_plan:plan});
     if (rpcError || !result?.rolledBack) throw new Error('The database test did not complete safely.');
     return NextResponse.json({result,gameweek,ruleChecks:plan.ruleChecks,groups:plan.standings.map(g=>({name:g.name,qualification:g.qualification}))},{headers:{'Cache-Control':'no-store'}});

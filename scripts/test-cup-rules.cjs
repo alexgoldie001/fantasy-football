@@ -29,7 +29,10 @@ const five=[...ranked,{id:'e',played:0,wins:0,draws:0,losses:0,for:0,against:0,p
 assert.equal(resolveCupGroupQualifiers(five,true).status,'playoff');
 const draw={homeId:'b',awayId:'c',homePoints:20,awayPoints:20,complete:true};
 assert.equal(resolveCupMatch(draw,'group-playoff','b').winner,'b');
-assert.equal(resolveCupMatch(draw,'knockout').status,'awaiting-knockout-tiebreak');
+assert.equal(resolveCupMatch(draw,'knockout').status,'awaiting-league-position');
+assert.equal(resolveCupMatch(draw,'knockout',undefined,{b:8,c:3}).winner,'c');
+assert.equal(resolveCupMatch(draw,'knockout',undefined,{b:3,c:8}).winner,'b');
+assert.equal(resolveCupMatch(draw,'knockout',undefined,{b:3,c:3}).status,'awaiting-league-position');
 assert.equal(resolveCupMatch({...draw,complete:false},'knockout').status,'awaiting-result');
 assert.throws(()=>resolveCupMatch(draw,'group-playoff'));
 const fixtures=[{id:10,started:true,finished:true,statsFinal:true},{id:11,started:false,finished:false,statsFinal:false}];
@@ -60,7 +63,8 @@ const draw13={ties:Array.from({length:5},(_,i)=>managers.slice(i*2,i*2+2)),quart
 const plan=buildCupDryRunPlan(managers,draw13,17,Array.from({length:10},(_,i)=>i+1),Object.fromEntries(managers.map((m,i)=>[m.id,30-i])));
 assert.equal(plan.matches.length,34);
 assert.equal(plan.knockout.reduce((sum,round)=>sum+round.matches.length,0),12);
-assert.equal(plan.ruleChecks.knockoutDraw,'awaiting-knockout-tiebreak');
+assert.equal(plan.ruleChecks.knockoutDraw,'decided');
+assert.equal(plan.ruleChecks.knockoutWinner,'second');
 assert.equal(plan.ruleChecks.playoff,'decided');
 assert.throws(()=>buildCupDryRunPlan(managers,draw13,17,[1,1],{}));
 console.log('Cup group standings and progression checks passed.');
