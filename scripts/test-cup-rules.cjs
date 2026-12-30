@@ -120,7 +120,7 @@ const chosen={};periodLabels.forEach((label,i)=>{const p=i<6?i:i===6?5:i===7?10:
 const datePlan=buildCupLivePlan(managers,draw13,schedule,byPeriod.flat(),0,chosen);
 assert.equal(datePlan.rounds[0].gameweek,datePlan.rounds[1].gameweek,'two date periods may share one gameweek');
 assert.notEqual(datePlan.rounds[0].fixtures.join(','),datePlan.rounds[1].fixtures.join(','),'same-gameweek rounds retain distinct fixture IDs');
-assert.throws(()=>buildCupLivePlan(managers,draw13,schedule,byPeriod.flat(),0,{...chosen,[periodLabels[0]]:chosen[periodLabels[0]].slice(1)}),/exactly 10/);
+assert.equal(buildCupLivePlan(managers,draw13,schedule,byPeriod.flat(),0,{...chosen,[periodLabels[0]]:chosen[periodLabels[0]].slice(1)}).rounds[0].fixtures.length,9,'an incomplete round may be selected deliberately');
 const replay=reviewCupReplay(draw,35,36,futureFixtures);
 assert.equal(defaultCupReplayGameweek(35),36);
 assert.equal(defaultCupReplayGameweek(38),null,'no following FPL gameweek exists');

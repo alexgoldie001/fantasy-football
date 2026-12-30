@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');const vm=require('node:vm');const ts=require('typescript');
+const load=(file,imports)=>{const context={exports:{},require:n=>imports[n]};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,context);return context.exports;};
+const dateSets=load('lib/cup-date-sets.ts',{});let authorised=true;
+const clubs=Array.from({length:20},(_,i)=>({id:i+1,name:`Club ${i+1}`}));
+const fixtures=Array.from({length:11},(_,i)=>({id:i+1,team_h:(i%10)*2+1,team_a:(i%10)*2+2,kickoff_time:'2099-01-01T12:00:00Z',started:false,event:1}));
+const imports={'next/server':{NextResponse:{json:(data,init={})=>({data,status:init.status||200})}},'@/lib/api-auth':{commissionerFromRequest:async()=>authorised?{leagueId:'league'}:null},'@/lib/cup-date-sets':dateSets};
+const context={exports:{},require:n=>imports[n],fetch:async url=>({ok:true,json:async()=>url.includes('fixtures')?fixtures:{teams:clubs,events:[{deadline_time:'2026-08-01'}]}})};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/api/admin/cup-preview/date-sets/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,context);
+(async()=>{authorised=false;assert.equal((await context.exports.GET({})).status,403);authorised=true;const result=await context.exports.GET({});assert.equal(result.status,200);const set=result.data.sets.find(s=>s.fixtureIds.length===11);assert.ok(set);assert.equal(set.repeatTeams.length,2);assert.equal(set.missingTeams.length,0);console.log('Admin-only fixture periods report extra matches and repeated clubs.');})().catch(e=>{console.error(e);process.exitCode=1});
