@@ -16,6 +16,7 @@ const req=body=>({json:async()=>body});
   authorised=true;assert.equal((await context.exports.POST(req({managerIds:Array(13).fill('s1')}))).status,400);assert.equal(rpcCalls,0);
   assert.equal((await context.exports.POST(req({managerIds:ids,schedule:{},draw:{ties:[],quarters:['changed']}}))).status,400);assert.equal(rpcCalls,0);
   assert.equal((await context.exports.POST(req({managerIds:[...ids.slice(0,12),'other'],schedule:{},draw}))).status,400);assert.equal(rpcCalls,0);
-  const result=await context.exports.POST(req({managerIds:ids,schedule:{},draw}));assert.equal(result.status,200);assert.equal(result.data.competitionId,'cup-id');assert.equal(rpcCalls,1);
+  assert.equal((await context.exports.POST(req({managerIds:ids,schedule:{},draw}))).status,400);assert.equal(rpcCalls,0);
+  const result=await context.exports.POST(req({managerIds:ids,schedule:{},fixtureSets:{},draw}));assert.equal(result.status,200);assert.equal(result.data.competitionId,'cup-id');assert.equal(rpcCalls,1);
   console.log('Cup publication API permission and manager checks passed. No real database writes.');
 })().catch(error=>{console.error(error);process.exitCode=1});

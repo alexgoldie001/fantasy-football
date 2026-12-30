@@ -10,5 +10,5 @@ const cup={groups:[{id:'g',name:'Test Cup'}],entries:[{id:'a',group_id:'g',manag
 const render=isAdmin=>renderToStaticMarkup(React.createElement(CupPublished,{cup,isAdmin,token:'test',onReload:()=>{}}));
 const member=render(false);
 assert.match(member,/Alice/);assert.match(member,/Bob/);assert.match(member,/6 – 2/);assert.match(member,/Provisional/);assert.match(member,/Refresh cup scores/);assert.doesNotMatch(member,/<select/);assert.doesNotMatch(member,/Review change/);
-const admin=render(true);assert.match(admin,/<select/);assert.match(admin,/Group round 1 gameweek/);
+const admin=render(true);assert.match(admin,/<select/);assert.match(admin,/Group round 1 date period/);assert.match(admin,/Update fixture dates/);assert.doesNotMatch(member,/Update fixture dates/);
 console.log('Published cup view shows provisional scores and restricts schedule controls to admins.');

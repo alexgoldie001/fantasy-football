@@ -114,6 +114,13 @@ assert.throws(()=>buildCupLivePlan(managers,draw13,schedule,[...futureFixtures,f
 assert.throws(()=>buildCupLivePlan(managers,draw13,{...schedule,knockout:[25,25,27,35]},futureFixtures),/correct order/);
 assert.throws(()=>buildCupLivePlan(managers,draw13,schedule,futureFixtures.map((f,i)=>i===0?{...f,started:true}:f)),/started/);
 assert.throws(()=>buildCupLivePlan(managers,{...draw13,quarters:[...draw13.quarters.slice(0,7),draw13.quarters[6]]},schedule,futureFixtures));
+const periodLabels=[...Array.from({length:6},(_,i)=>`Group round ${i+1} · all three cups`),'2nd v 3rd playoffs · all qualifying cups','Cup finals · all three cups',...['Opening round','Quarter-finals','Semi-finals','Final'].map(n=>`Knock Out · ${n}`)];
+const byPeriod=Array.from({length:11},(_,p)=>Array.from({length:10},(_,i)=>({id:5000+p*10+i,event:p<2?19:p+19,team_h:i*2+1,team_a:i*2+2,kickoff_time:new Date(Date.UTC(2099,0,1+p*4,12)).toISOString(),started:false})));
+const chosen={};periodLabels.forEach((label,i)=>{const p=i<6?i:i===6?5:i===7?10:i-2;chosen[label]=byPeriod[p].map(f=>f.id)});
+const datePlan=buildCupLivePlan(managers,draw13,schedule,byPeriod.flat(),0,chosen);
+assert.equal(datePlan.rounds[0].gameweek,datePlan.rounds[1].gameweek,'two date periods may share one gameweek');
+assert.notEqual(datePlan.rounds[0].fixtures.join(','),datePlan.rounds[1].fixtures.join(','),'same-gameweek rounds retain distinct fixture IDs');
+assert.throws(()=>buildCupLivePlan(managers,draw13,schedule,byPeriod.flat(),0,{...chosen,[periodLabels[0]]:chosen[periodLabels[0]].slice(1)}),/exactly 10/);
 const replay=reviewCupReplay(draw,35,36,futureFixtures);
 assert.equal(defaultCupReplayGameweek(35),36);
 assert.equal(defaultCupReplayGameweek(38),null,'no following FPL gameweek exists');

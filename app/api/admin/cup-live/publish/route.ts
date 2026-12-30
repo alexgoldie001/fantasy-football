@@ -28,7 +28,8 @@ export async function POST(request:NextRequest) {
     if(byId.size!==13) throw new Error('Unable to verify every manager.');
     const [bootstrap,fixtures]=await Promise.all([bootstrapResponse.json(),fixturesResponse.json()]);
     if (!String(bootstrap.events?.[0]?.deadline_time||'').startsWith('2026') || !Array.isArray(fixtures)) throw new Error('The FPL season could not be verified.');
-    const plan=buildCupLivePlan(body.managerIds.map((id:string)=>byId.get(id)!),draw?.draw,body.schedule,fixtures);
+    if(!body.fixtureSets || typeof body.fixtureSets!=='object' || Array.isArray(body.fixtureSets)) throw new Error('Choose a date period for each cup round.');
+    const plan=buildCupLivePlan(body.managerIds.map((id:string)=>byId.get(id)!),draw?.draw,body.schedule,fixtures,Date.now(),body.fixtureSets);
     const {data:competitionId,error}=await db.rpc('cup_v2_publish',{p_league:admin.leagueId,p_actor:admin.id,p_plan:plan});
     if (error?.code==='23505') return NextResponse.json({error:'The cups have already been published.'},{status:409});
     if (error || !competitionId) throw new Error('Unable to save the complete cup draw. No partial draw was published.');

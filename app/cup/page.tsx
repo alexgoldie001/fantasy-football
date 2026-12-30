@@ -5,15 +5,17 @@ import { CupPublished, type PublishedCup } from '@/components/cup-published';
 import { cupKnockoutProgression } from '@/lib/cup-knockout-progression';
 import { supabaseBrowser } from '@/lib/supabase-browser';
 import { ChevronDown, Trophy } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 
 type Manager = { id:string; name:string; team:string };
 type Draw = { ties:{ id:string; manager:string }[][]; quarters:string[] };
 type Schedule = { groups:number[]; playoff:number; final:number; knockout:number[] };
-type Preview = { managers:Manager[]; owner:string; schedule?:Schedule };
+type Preview = { managers:Manager[]; owner:string; schedule?:Schedule; fixtureSets?:Record<string,number[]> };
 type Match = { home:string; away:string | null; homeId:string; awayId:string|null };
 type Week = { id:number; deadline:string; completeSet:boolean; matches:{id:number;home:string;away:string;kickoff:string|null}[] };
 type PreviewScores = { scores:Record<string,Record<string,number>>; recordedWeeks:number[] };
+type DateSet={firstDate:string;lastDate:string;fixtureIds:number[];matches:{id:number;home:string;away:string;kickoff:string}[]};
+const DateSetContext=createContext<{sets:DateSet[];assignments:Record<string,number[]>;setAssignment:(key:string,ids:number[])=>void}>({sets:[],assignments:{},setAssignment:()=>{}});
 
 // Illustrative only: fixture dates are obtained from FPL and can change.
 const defaultSchedule:Schedule = { groups:[19,20,21,22,23,24], playoff:24, final:36, knockout:[25,26,27,35] };
@@ -27,22 +29,13 @@ function weekLabel(id:number, weeks:Week[]) {
 }
 
 function RoundControl({label, current, weeks, weeksAvailable, blocked, conflicts, onSave}:{label:string;current:number;weeks:Week[];weeksAvailable:boolean;blocked:(value:number)=>string;conflicts:(value:number)=>string[];onSave:(value:number)=>void}) {
-  const [chosen,setChosen]=useState(current);
-  const [confirming,setConfirming]=useState(false);
-  useEffect(() => { setChosen(current); setConfirming(false); }, [current]);
-  const week=weeks.find(w=>w.id===chosen);
-  const reason=blocked(chosen);
-  const warnings=conflicts(chosen);
-  if (!weeksAvailable) warnings.push('FPL fixture data is unavailable or cannot be verified. Check the fixture list before using this gameweek.');
-  else if (!week?.completeSet) warnings.push('This is not currently a verified full set of 10 fixtures with each club playing once.');
-  if (week && new Date(week.deadline).getTime() <= Date.now()) warnings.push('The FPL deadline for this gameweek has passed; changing a real competition could affect scores.');
-  return <div style={{padding:'14px 20px',border:'1px solid var(--line)',borderRadius:6,background:'#f5f7f1'}}><div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>{label}</strong><span className="cup-gameweek-select"><select aria-label={`${label} gameweek`} value={chosen} onChange={e=>{setChosen(Number(e.target.value));setConfirming(false);}}>{Array.from({length:38},(_,i)=><option key={i+1} value={i+1}>{weekLabel(i+1,weeks)}{weeksAvailable&&!weeks.find(w=>w.id===i+1)?.completeSet?' · review fixtures':''}</option>)}</select><ChevronDown size={16} strokeWidth={2.4} aria-hidden="true"/></span></div>
-    {chosen !== current && <div style={{marginTop:12}}>
-      {reason && <p className="form-error">{reason}</p>}{warnings.map(w=><p key={w} className="sub" style={{color:'#8a5014'}}>{w}</p>)}
-      {week && <details><summary>Premier League fixtures ({week.matches.length})</summary>{week.matches.length ? week.matches.map(m=><div key={m.id}>{m.home} v {m.away} · {m.kickoff ? new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(m.kickoff)) : 'Date unconfirmed'}</div>) : <p>No fixtures currently assigned.</p>}</details>}
-      {!confirming ? <><button className="primary" disabled={Boolean(reason)} onClick={()=>setConfirming(true)} style={{marginTop:12}}>Review change</button> <button className="table-link" onClick={()=>setChosen(current)}>Cancel</button></> : <div style={{marginTop:12}}><p>Move {label} from GW{current} to GW{chosen}? {warnings.length?'The warnings above will still apply.':''} This changes this preview only.</p><button className="primary" onClick={()=>{onSave(chosen);setConfirming(false);}}>Confirm change</button> <button className="table-link" onClick={()=>setConfirming(false)}>Go back</button></div>}
-    </div>}
-  </div>;
+  const dateSets=useContext(DateSetContext);
+  const assigned=dateSets.assignments[label]||[];
+  const selected=assigned.join(',');
+  const [draft,setDraft]=useState(selected);
+  useEffect(()=>setDraft(selected),[selected]);
+  const option=dateSets.sets.find(s=>s.fixtureIds.join(',')===draft);
+  return <div style={{padding:'14px 20px',border:'1px solid var(--line)',borderRadius:6,background:'#f5f7f1'}}><div style={{display:'flex',justifyContent:'space-between',gap:12,alignItems:'center',flexWrap:'wrap'}}><strong>{label}</strong><span className="cup-gameweek-select"><select aria-label={`${label} date period`} value={draft} onChange={e=>setDraft(e.target.value)}><option value="">Select a date period</option>{selected&&!dateSets.sets.some(s=>s.fixtureIds.join(',')===selected)&&<option value={selected}>Saved selection needs review</option>}{dateSets.sets.map(s=><option key={s.fixtureIds.join(',')} value={s.fixtureIds.join(',')}>{s.firstDate} – {s.lastDate} · 10 matches</option>)}</select><ChevronDown size={16} strokeWidth={2.4} aria-hidden="true"/></span></div>{draft!==selected&&option&&<div style={{marginTop:12}}><p>Review these 10 Premier League fixtures before saving:</p>{option.matches.map(m=><div key={m.id}>{m.home} v {m.away} · {new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(new Date(m.kickoff))}</div>)}<button className="primary" onClick={()=>dateSets.setAssignment(label,option.fixtureIds)}>Save date period</button> <button className="table-link" onClick={()=>setDraft(selected)}>Cancel</button></div>}</div>;
 }
 
 function previewRounds(group:Manager[]):Match[][] {
@@ -62,7 +55,7 @@ function previewRounds(group:Manager[]):Match[][] {
 }
 
 function Fixture({title,date,home,away,score}:{title:string;date:string;home:string;away:string|null;score?:[number,number]|null}) {
-  return <article className="cup-fixture"><div className="cup-fixture-meta"><span>{title}</span><small>{date} · provisional</small></div><div className="cup-fixture-result"><strong>{home}</strong><b>{score ? `${score[0]} – ${score[1]}` : '–'}</b><strong>{away || 'Bye'}</strong></div></article>;
+  return <article className="cup-fixture"><div className="cup-fixture-meta"><span>{title}</span><small>See selected date period above · provisional</small></div><div className="cup-fixture-result"><strong>{home}</strong><b>{score ? `${score[0]} – ${score[1]}` : '–'}</b><strong>{away || 'Bye'}</strong></div></article>;
 }
 
 function KnockoutTree({draw}:{draw:Draw}) {
@@ -88,9 +81,8 @@ function CupPreview({ managers, draw, schedule, setSchedule, weeks, weeksAvailab
   const selected = groups[active];
   const hasPlayoff = groups.some(g => g.group.length >= 5);
   const matchupScore = (gw:number, homeId:string|null, awayId:string|null):[number,number]|null => {
-    if (!homeId || !awayId || !previewScores?.recordedWeeks.includes(gw)) return null;
-    const row=previewScores.scores[String(gw)] || {};
-    return [row[homeId] || 0, row[awayId] || 0];
+    // Gameweek totals cannot represent a selected subset of its fixtures.
+    return null;
   };
   const groupClashes = (n:number) => schedule.knockout.includes(n) ? ['This clashes with a Knock Out round; you can still confirm it.'] : [];
   const knockoutClashes = (n:number) => [...schedule.groups,...(hasPlayoff?[schedule.playoff]:[]),schedule.final].includes(n) ? ['This clashes with a group-cup round; you can still confirm it.'] : [];
@@ -98,7 +90,7 @@ function CupPreview({ managers, draw, schedule, setSchedule, weeks, weeksAvailab
   const updateKnockout = (index:number, value:number) => { const next=[...schedule.knockout]; next[index]=value; setSchedule({...schedule,knockout:next}); };
   const groupOrder = (i:number, n:number) => (i>0 && n<=schedule.groups[i-1]) || (i<5 && n>=schedule.groups[i+1]) ? 'Group rounds must remain in order and use different gameweeks.' : (n>=schedule.final || (hasPlayoff && i<5 && n>=schedule.playoff)) ? 'This round must finish before the relevant playoff and final.' : '';
   const koOrder = (i:number, n:number) => (i>0 && n<=schedule.knockout[i-1]) || (i<3 && n>=schedule.knockout[i+1]) ? 'Knock Out rounds must remain in order and use different gameweeks.' : '';
-  return <><p className="sub" style={{margin:'18px 0'}}>Admin preview only · Dates are provisional. Preview scores use your league scoring and ownership at kickoff. Refresh cup preview to fetch the latest FPL data without changing league records. Group positions and playoff test inputs are examples, and no cup results are saved.{!previewScores ? ' Scores are unavailable or still loading.' : ''}</p>
+  return <><p className="sub" style={{margin:'18px 0'}}>Admin preview only · Select and review a date period for every round. Fixtures can move, so refresh them before publishing. Group standings and playoff test inputs are examples; no cup results are saved. Scores for selected fixture sets are not shown in this preview. When a player has two fixtures in one FPL gameweek, the live refresh may need manual review because some statistics are not separated by fixture.</p>
     <div className="score-links cup-nav" role="tablist" aria-label="Cup competitions">{[...names, 'Knock Out'].map((name, i) => <button role="tab" aria-selected={active===i} className={`table-link ${active===i?'active-cup-link':''}`} key={name} onClick={() => setActive(i)}>{name}</button>)}</div>
     {isKnockout ? <section className="panel cup-panel"><div className="cup-panel-heading"><h2>Knock Out</h2><p className="sub">The saved draw is shown below; later opponents are decided by previous results.</p></div>
       {draw && <KnockoutTree draw={draw}/>}
@@ -133,6 +125,12 @@ export default function CupPage() {
   const [weeks, setWeeks] = useState<Week[]>([]);
   const [weeksAvailable, setWeeksAvailable] = useState(false);
   const [previewScores, setPreviewScores] = useState<PreviewScores|null>(null);
+  const [dateSets,setDateSets]=useState<DateSet[]>([]);
+  const [dateMessage,setDateMessage]=useState('');
+  async function refreshFixtureDates(token=accessToken) {
+    setDateMessage('Checking the latest fixtures…');
+    try {const r=await fetch('/api/admin/cup-preview/date-sets',{headers:{Authorization:`Bearer ${token}`},cache:'no-store'});const data=await r.json();if(!r.ok)throw new Error(data.error);setDateSets(data.sets);setDateMessage(`${data.sets.length} date periods available. Review saved selections when fixtures move.`);}catch(e){setDateMessage(e instanceof Error?e.message:'Unable to update fixtures.');}
+  }
   const [testing,setTesting]=useState(false);
   const [testMessage,setTestMessage]=useState('');
   const [showPublishWarning,setShowPublishWarning]=useState(false);
@@ -152,7 +150,7 @@ export default function CupPage() {
     if(!preview||!accessToken)return;
     setPublishing(true);setPublishError('');
     try {
-      const response=await fetch('/api/admin/cup-live/publish',{method:'POST',headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},body:JSON.stringify({managerIds:preview.managers.map(m=>m.id),schedule:preview.schedule||defaultSchedule,draw})});
+      const response=await fetch('/api/admin/cup-live/publish',{method:'POST',headers:{Authorization:`Bearer ${accessToken}`,'Content-Type':'application/json'},body:JSON.stringify({managerIds:preview.managers.map(m=>m.id),schedule:preview.schedule||defaultSchedule,fixtureSets:preview.fixtureSets||{},draw})});
       const data=await response.json();if(!response.ok)throw new Error(data.error||'Unable to publish cups.');
       setShowPublishWarning(false);
       try {await reloadPublished(accessToken);} catch {setLiveError('The cups were published, but the page could not reload them. Refresh the page to view them.');}
@@ -210,6 +208,7 @@ export default function CupPage() {
       const value = JSON.parse(sessionStorage.getItem('bg-cup-preview-2026-27') || 'null');
       if (active && value?.owner === session.user.id && Array.isArray(value.managers)) {
         setPreview(value);
+        void refreshFixtureDates(session.access_token);
         const [saved, fixtures, scores] = await Promise.all([fetch('/api/admin/knock-out', {headers, cache:'no-store'}),fetch('/api/admin/cup-preview/gameweeks', {headers, cache:'no-store'}),fetch('/api/admin/cup-preview/scores', {headers, cache:'no-store'})]);
         if (saved.ok) { const data = await saved.json(); if (active && data.draw?.ties?.length === 5 && data.draw?.quarters?.length === 8) setDraw(data.draw); }
         if (fixtures.ok) { const data = await fixtures.json(); if (active && Array.isArray(data.weeks)) { setWeeks(data.weeks); setWeeksAvailable(true); } }
@@ -218,6 +217,6 @@ export default function CupPage() {
     } catch { /* No usable preview or saved draw. */ }
   })(); return () => { active = false; }; }, []);
   return <AppShell><section className="page-heading"><p className="eyebrow">Head-to-head competition</p><h1>Cup.</h1></section>
-    {liveLoading ? <p className="sub">Loading cups…</p> : liveError ? <p role="alert" className="form-error">{liveError}</p> : published ? <CupPublished cup={published} isAdmin={isAdmin} token={accessToken} onReload={()=>{void reloadPublished().catch(()=>setLiveError('Unable to reload cup results.'));}}/> : preview ? <><div style={{display:'flex',gap:12,flexWrap:'wrap'}}><button className="primary" onClick={() => { sessionStorage.removeItem('bg-cup-preview-2026-27'); setPreview(null); }}>Close preview</button><button className="primary" disabled={testing} onClick={runBackendTest}>{testing?'Testing backend…':'Run backend test'}</button><button className="primary" disabled={refreshingCups} onClick={refreshCupPreview}>{refreshingCups?'Refreshing cup preview…':'Refresh cup preview'}</button><button className="primary" onClick={()=>setShowPublishWarning(true)}>Go live</button></div>{refreshMessage&&<p role="status" className="sub">{refreshMessage}</p>}{showPublishWarning&&<section className="panel" role="dialog" aria-modal="true" aria-labelledby="cup-publish-title" style={{marginTop:16,padding:24}}><h2 id="cup-publish-title">Go live</h2><p>This will publish all cup competitions to other managers - the draw is final and you will not be able to make changes, are you sure you want to proceed</p><p className="sub">Admins can still change gameweeks after publication.</p>{publishError&&<p role="alert" className="form-error">{publishError}</p>}<div style={{display:'flex',gap:12,alignItems:'center'}}><button className="primary" disabled={publishing} onClick={publishCups}>{publishing?'Publishing…':'Publish cups'}</button><button className="table-link" onClick={()=>setShowPublishWarning(false)}>Cancel</button></div></section>}{testMessage&&<p role="status" className="sub">{testMessage}</p>}<CupPreview managers={preview.managers} draw={draw} weeks={weeks} weeksAvailable={weeksAvailable} previewScores={previewScores} schedule={preview.schedule || defaultSchedule} setSchedule={schedule=>{const updated={...preview,schedule};sessionStorage.setItem('bg-cup-preview-2026-27',JSON.stringify(updated));setPreview(updated);}}/></> : <section className="panel cup-coming-soon"><Trophy size={28}/><div><h2>COMING SOON</h2><p className="sub">The cup competitions will be generated by the commissioner midway through the 2026/27 season.</p></div></section>}
+    {liveLoading ? <p className="sub">Loading cups…</p> : liveError ? <p role="alert" className="form-error">{liveError}</p> : published ? <CupPublished cup={published} isAdmin={isAdmin} token={accessToken} onReload={()=>{void reloadPublished().catch(()=>setLiveError('Unable to reload cup results.'));}}/> : preview ? <DateSetContext.Provider value={{sets:dateSets,assignments:preview.fixtureSets||{},setAssignment:(key,ids)=>{const updated={...preview,fixtureSets:{...preview.fixtureSets,[key]:ids}};sessionStorage.setItem('bg-cup-preview-2026-27',JSON.stringify(updated));setPreview(updated);}}}><div style={{display:'flex',gap:12,flexWrap:'wrap'}}><button className="primary" onClick={() => { sessionStorage.removeItem('bg-cup-preview-2026-27'); setPreview(null); }}>Close preview</button><button className="primary" disabled={testing} onClick={runBackendTest}>{testing?'Testing backend…':'Run backend test'}</button><button className="primary" disabled={refreshingCups} onClick={refreshCupPreview}>{refreshingCups?'Refreshing cup preview…':'Refresh cup preview'}</button><button className="primary" onClick={()=>void refreshFixtureDates()}>Update fixture dates</button><button className="primary" onClick={()=>setShowPublishWarning(true)}>Go live</button></div>{dateMessage&&<p role="status" className="sub">{dateMessage}</p>}{refreshMessage&&<p role="status" className="sub">{refreshMessage}</p>}{showPublishWarning&&<section className="panel" role="dialog" aria-modal="true" aria-labelledby="cup-publish-title" style={{marginTop:16,padding:24}}><h2 id="cup-publish-title">Go live</h2><p>This will publish all cup competitions to other managers - the draw is final and you will not be able to make changes, are you sure you want to proceed</p><p className="sub">Admins can still change gameweeks after publication.</p>{publishError&&<p role="alert" className="form-error">{publishError}</p>}<div style={{display:'flex',gap:12,alignItems:'center'}}><button className="primary" disabled={publishing} onClick={publishCups}>{publishing?'Publishing…':'Publish cups'}</button><button className="table-link" onClick={()=>setShowPublishWarning(false)}>Cancel</button></div></section>}{testMessage&&<p role="status" className="sub">{testMessage}</p>}<CupPreview managers={preview.managers} draw={draw} weeks={weeks} weeksAvailable={weeksAvailable} previewScores={previewScores} schedule={preview.schedule || defaultSchedule} setSchedule={schedule=>{const updated={...preview,schedule};sessionStorage.setItem('bg-cup-preview-2026-27',JSON.stringify(updated));setPreview(updated);}}/></DateSetContext.Provider> : <section className="panel cup-coming-soon"><Trophy size={28}/><div><h2>COMING SOON</h2><p className="sub">The cup competitions will be generated by the commissioner midway through the 2026/27 season.</p></div></section>}
   </AppShell>;
 }
